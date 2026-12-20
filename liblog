@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 
+# bpm is found on PATH at runtime, so ShellCheck can not follow it.
+# shellcheck disable=SC1091
+# The logging functions run in subshells on purpose and "output" is local to
+# each of them, so ShellCheck's warnings about subshell changes being lost are
+# false positives.
+# shellcheck disable=SC2030,SC2031
 . bpm
 bpm::include array
 bpm::include string
@@ -64,7 +70,7 @@ log::debug() {
         fi
 
         # Check if debugging is enabled for everything
-        if [[ "$DEBUG" == "*" ]] || [[ "$DEBUG" == "true" ]]; then
+        if [[ "$DEBUG" == "*" ]] || [[ "$DEBUG" == "all" ]] || [[ "$DEBUG" == "true" ]]; then
             log::toFile "DEBUG" "$content" || return $?
             echo "$output" >&2
 
@@ -76,7 +82,7 @@ log::debug() {
         list="$DEBUG"
 
         while [[ -n "$list" ]]; do
-            name=${DEBUG%% *}
+            name=${list%% *}
             list=${list#* }
 
             if [[ "$list" == "$name" ]]; then
@@ -141,7 +147,7 @@ log::error() {
 #
 # $@          - The message to write.  Arguments are joined into one line.
 # $LOG_COLOR  - When set to a non-empty value, the output is colorized.
-# $_LOG_QUIET - When set to a non-empty value, the output is suppressed.
+# $LOG_QUIET  - When set to a non-empty value, the output is suppressed.
 #
 # Returns nothing.
 log::info() {
@@ -175,15 +181,15 @@ log::info() {
 # $LOGFILE - Destination for log messages.
 #
 # Uses the environment variable `$LOGFILE` to determine where to log
-# messages.  Will write a timestamped messsage to that file, creating the file
+# messages.  Will write a timestamped message to that file, creating the file
 # if necessary.
 #
 # If `$LOGFILE` starts with "syslog:", this will use the `logger` command to
 # write a line to syslogd.  The facility defaults to user, but you can use any
 # facility; for example you can use the mail facility by setting
-# `LOGFILE="syslog:mail"`.  Additionally you can set a the tag by adding a
+# `LOGFILE="syslog:mail"`.  Additionally you can set the tag by adding a
 # second ":" followed by the desired tag; for example you can set the tag to
-# myapp by setting `LOGFILE="syslog::myapp".
+# myapp by setting `LOGFILE="syslog::myapp"`.
 #
 # Otherwise, `$LOGFILE` should be set to a filename.  Messages are
 # prefixed with a timestamp.
@@ -202,7 +208,7 @@ log::info() {
 #
 # Returns nothing.
 log::toFile() {
-    local logLevel output facility priority tag
+    local facility logLevel loggerCmd output priority tag timestamp
 
     logLevel=$1
 
@@ -253,8 +259,10 @@ log::toFile() {
         loggerCmd[${#loggerCmd[@]}]=$2
         "${loggerCmd[@]}"
     elif [[ -n "${LOGFILE-}" ]]; then
-        string::prefixLines output "$(date -Iseconds) $logLevel: " "$2" || return $?
-        echo "$output" >> "$WICK_LOGFILE"
+        # Older BSD and macOS versions of date do not support -I.
+        timestamp=$(date -Iseconds 2> /dev/null) || timestamp=$(date +%Y-%m-%dT%H:%M:%S%z) || return $?
+        string::prefixLines output "$timestamp $logLevel: " "$2" || return $?
+        echo "$output" >> "$LOGFILE"
     fi
 }
 

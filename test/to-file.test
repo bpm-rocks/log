@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+
+# bpm and the library are sourced from paths ShellCheck can not follow.
+# shellcheck disable=SC1091
+# Tests set variables such as DEBUG and LOGFILE that liblog reads.
+# shellcheck disable=SC2034
+. bpm
+bpm::include unittest
+unittest::run
+
+unittest::setup() {
+    unset DEBUG LOG_COLOR LOG_QUIET LOGFILE
+    tempDir=$(mktemp -d) || return 1
+    tempFile="$tempDir/log file"
+    loggerArgs="$tempDir/logger-args"
+    . ../liblog
+}
+
+unittest::teardown() {
+    rm -rf "$tempDir"
+}
+
+# Stands in for the real logger command so nothing is sent to syslog.
+# Writes each argument on its own line.
+logger() {
+    printf '%s\n' "$@" > "$loggerArgs"
+}
+
+# Matches one timestamped line, such as "2017-11-22T01:02:03+00:00 INFO: hi".
+timestampPattern='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[-+Z]'
+
+unittest::case::no-log-file() {
+    local output
+
+    output=$(log::toFile INFO hello 2>&1) || return 1
+    [[ -z "$output" ]] || return 1
+    [[ ! -e "$tempFile" ]] || return 1
+    [[ ! -e "$loggerArgs" ]]
+}
+
+unittest::case::creates-file() {
+    local contents
+
+    LOGFILE=$tempFile
+    log::toFile INFO hello || return 1
+    contents=$(cat "$tempFile") || return 1
+    [[ "$contents" =~ $timestampPattern ]] || return 1
+    [[ "$contents" == *" INFO: hello" ]] || return 1
+    [[ "$contents" != *$'\n'* ]]
+}
+
+unittest::case::appends() {
+    local lines
+
+    LOGFILE=$tempFile
+    echo "existing" > "$tempFile"
+    log::toFile WARN one || return 1
+    log::toFile ERROR two || return 1
+    lines=()
+
+    while read -r line; do
+        lines[${#lines[@]}]=$line
+    done < "$tempFile"
+
+    [[ "${#lines[@]}" == 3 ]] || return 1
+    [[ "${lines[0]}" == "existing" ]] || return 1
+    [[ "${lines[1]}" =~ $timestampPattern ]] || return 1
+    [[ "${lines[1]}" == *" WARN: one" ]] || return 1
+    [[ "${lines[2]}" =~ $timestampPattern ]] || return 1
+    [[ "${lines[2]}" == *" ERROR: two" ]]
+}
+
+unittest::case::prefixes-every-line() {
+    local lines
+
+    LOGFILE=$tempFile
+    log::toFile DEBUG $'one\ntwo' || return 1
+    lines=()
+
+    while read -r line; do
+        lines[${#lines[@]}]=$line
+    done < "$tempFile"
+
+    [[ "${#lines[@]}" == 2 ]] || return 1
+    [[ "${lines[0]}" =~ $timestampPattern ]] || return 1
+    [[ "${lines[0]}" == *" DEBUG: one" ]] || return 1
+    [[ "${lines[1]}" =~ $timestampPattern ]] || return 1
+    [[ "${lines[1]}" == *" DEBUG: two" ]]
+}
+
+unittest::case::special-characters() {
+    local contents
+
+    LOGFILE=$tempFile
+    log::toFile INFO '-n %s \n *' || return 1
+    contents=$(cat "$tempFile") || return 1
+    [[ "$contents" == *' INFO: -n %s \n *' ]]
+}
+
+unittest::case::date-without-iso-option() {
+    local contents
+
+    # Older BSD and macOS versions of date do not support -I.
+    date() {
+        if [[ "$1" == -I* ]]; then
+            return 1
+        fi
+
+        command date "$@"
+    }
+
+    LOGFILE=$tempFile
+    log::toFile INFO hello || return 1
+    contents=$(cat "$tempFile") || return 1
+    [[ "$contents" =~ $timestampPattern ]] || return 1
+    [[ "$contents" == *" INFO: hello" ]]
+}
+
+unittest::case::syslog-default-facility() {
+    local args
+
+    LOGFILE=syslog:
+    log::toFile INFO hello || return 1
+    args=$(cat "$loggerArgs") || return 1
+    [[ "$args" == $'-p\nuser.info\n--\nhello' ]]
+}
+
+unittest::case::syslog-facility() {
+    local args
+
+    LOGFILE=syslog:mail
+    log::toFile WARN hello || return 1
+    args=$(cat "$loggerArgs") || return 1
+    [[ "$args" == $'-p\nmail.warning\n--\nhello' ]]
+}
+
+unittest::case::syslog-tag() {
+    local args
+
+    LOGFILE=syslog::myapp
+    log::toFile ERROR hello || return 1
+    args=$(cat "$loggerArgs") || return 1
+    [[ "$args" == $'-p\nuser.err\n-t\nmyapp\n--\nhello' ]]
+}
+
+unittest::case::syslog-facility-and-tag() {
+    local args
+
+    LOGFILE=syslog:daemon:my:tag
+    log::toFile DEBUG hello || return 1
+    args=$(cat "$loggerArgs") || return 1
+    [[ "$args" == $'-p\ndaemon.debug\n-t\nmy:tag\n--\nhello' ]]
+}
+
+unittest::case::syslog-message-like-option() {
+    local args
+
+    LOGFILE=syslog:
+    log::toFile INFO "-t x" || return 1
+    args=$(cat "$loggerArgs") || return 1
+    [[ "$args" == $'-p\nuser.info\n--\n-t x' ]]
+}
+
+unittest::case::syslog-from-log-functions() {
+    local args
+
+    LOGFILE=syslog:local0
+    log::warn "be careful" 2> /dev/null || return 1
+    args=$(cat "$loggerArgs") || return 1
+    [[ "$args" == $'-p\nlocal0.warning\n--\nbe careful' ]]
+}
+
+unittest::case::does-not-set-globals() {
+    LOGFILE=syslog::tag
+    log::toFile INFO hello || return 1
+    [[ -z "${loggerCmd+set}" ]]
+}
