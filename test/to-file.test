@@ -100,7 +100,9 @@ unittest::case::special-characters() {
 unittest::case::date-without-iso-option() {
     local contents
 
-    # Older BSD and macOS versions of date do not support -I.
+    # Older BSD and macOS versions of date do not support -I. liblog calls
+    # this stub, which ShellCheck can not see.
+    # shellcheck disable=SC2329
     date() {
         if [[ "$1" == -I* ]]; then
             return 1
