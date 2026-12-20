@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+
+# bpm and the library are sourced from paths ShellCheck can not follow.
+# shellcheck disable=SC1091
+# Tests set variables such as DEBUG and LOGFILE that liblog reads.
+# shellcheck disable=SC2034
+. bpm
+bpm::include unittest
+unittest::run
+
+unittest::setup() {
+    unset DEBUG LOG_COLOR LOG_QUIET LOGFILE
+    tempFile=$(mktemp) || return 1
+    . ../liblog
+}
+
+unittest::teardown() {
+    rm -f "$tempFile"
+}
+
+unittest::case::writes-to-stderr() {
+    local stderr stdout
+
+    stdout=$(log::error hello world 2> /dev/null) || return 1
+    stderr=$(log::error hello world 2>&1 > /dev/null) || return 1
+    [[ -z "$stdout" ]] || return 1
+    [[ "$stderr" == "ERROR: hello world" ]]
+}
+
+unittest::case::no-arguments() {
+    local output
+
+    output=$(log::error 2>&1) || return 1
+    [[ "$output" == "ERROR: " ]]
+}
+
+unittest::case::prefixes-every-line() {
+    local output
+
+    output=$(log::error $'one\ntwo' 2>&1) || return 1
+    [[ "$output" == $'ERROR: one\nERROR: two' ]]
+}
+
+unittest::case::special-characters() {
+    local output
+
+    output=$(log::error -n '%s' '\n' '*' 2>&1) || return 1
+    [[ "$output" == 'ERROR: -n %s \n *' ]]
+}
+
+unittest::case::color() {
+    local output
+
+    LOG_COLOR=1
+    output=$(log::error hello 2>&1) || return 1
+    [[ "$output" == $'\E[41;37;1mERROR: hello\E[0m' ]]
+}
+
+unittest::case::not-affected-by-quiet-or-debug() {
+    local output
+
+    LOG_QUIET=1
+    DEBUG=
+    output=$(log::error hello 2>&1) || return 1
+    [[ "$output" == "ERROR: hello" ]]
+}
+
+unittest::case::writes-to-log-file() {
+    local contents
+
+    LOGFILE=$tempFile
+    log::error hello 2> /dev/null || return 1
+    contents=$(cat "$tempFile") || return 1
+    [[ "$contents" == *" ERROR: hello" ]]
+}
+
+unittest::case::log-file-has-no-color() {
+    local contents
+
+    LOG_COLOR=1
+    LOGFILE=$tempFile
+    log::error hello 2> /dev/null || return 1
+    contents=$(cat "$tempFile") || return 1
+    [[ "$contents" == *" ERROR: hello" ]] || return 1
+    [[ "$contents" != *$'\E'* ]]
+}

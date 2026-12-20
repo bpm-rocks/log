@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+
+# bpm and the library are sourced from paths ShellCheck can not follow.
+# shellcheck disable=SC1091
+# Tests set variables such as DEBUG and LOGFILE that liblog reads.
+# shellcheck disable=SC2034
+. bpm
+bpm::include unittest
+unittest::run
+
+unittest::setup() {
+    unset DEBUG LOG_COLOR LOG_QUIET LOGFILE
+    tempFile=$(mktemp) || return 1
+    . ../liblog
+}
+
+unittest::teardown() {
+    rm -f "$tempFile"
+}
+
+unittest::case::writes-to-stdout() {
+    local stderr stdout
+
+    stdout=$(log::info hello world 2> /dev/null) || return 1
+    stderr=$(log::info hello world 2>&1 > /dev/null) || return 1
+    [[ -z "$stderr" ]] || return 1
+    [[ "$stdout" == "INFO: hello world" ]]
+}
+
+unittest::case::no-arguments() {
+    local output
+
+    output=$(log::info 2>&1) || return 1
+    [[ "$output" == "INFO: " ]]
+}
+
+unittest::case::prefixes-every-line() {
+    local output
+
+    output=$(log::info $'one\ntwo' 2>&1) || return 1
+    [[ "$output" == $'INFO: one\nINFO: two' ]]
+}
+
+unittest::case::special-characters() {
+    local output
+
+    output=$(log::info -n '%s' '\n' '*' 2>&1) || return 1
+    [[ "$output" == 'INFO: -n %s \n *' ]]
+}
+
+unittest::case::color() {
+    local output
+
+    LOG_COLOR=1
+    output=$(log::info hello 2>&1) || return 1
+    [[ "$output" == $'\E[32mINFO: hello\E[0m' ]]
+}
+
+unittest::case::not-affected-by-debug() {
+    local output
+
+    DEBUG=
+    output=$(log::info hello 2>&1) || return 1
+    [[ "$output" == "INFO: hello" ]]
+}
+
+unittest::case::quiet() {
+    local output
+
+    LOG_QUIET=1
+    output=$(log::info hello 2>&1) || return 1
+    [[ -z "$output" ]]
+}
+
+unittest::case::writes-to-log-file() {
+    local contents
+
+    LOGFILE=$tempFile
+    log::info hello > /dev/null || return 1
+    contents=$(cat "$tempFile") || return 1
+    [[ "$contents" == *" INFO: hello" ]]
+}
+
+unittest::case::quiet-still-writes-to-log-file() {
+    local contents output
+
+    LOG_QUIET=1
+    LOGFILE=$tempFile
+    output=$(log::info hello 2>&1) || return 1
+    contents=$(cat "$tempFile") || return 1
+    [[ -z "$output" ]] || return 1
+    [[ "$contents" == *" INFO: hello" ]]
+}

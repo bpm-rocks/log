@@ -1,0 +1,204 @@
+#!/usr/bin/env bash
+
+# bpm and the library are sourced from paths ShellCheck can not follow.
+# shellcheck disable=SC1091
+# Tests set variables such as DEBUG and LOGFILE that liblog reads.
+# shellcheck disable=SC2034
+. bpm
+bpm::include unittest
+unittest::run
+
+unittest::setup() {
+    unset DEBUG LOG_COLOR LOG_QUIET LOGFILE
+    tempFile=$(mktemp) || return 1
+    . ../liblog
+}
+
+unittest::teardown() {
+    rm -f "$tempFile"
+}
+
+# Runs a command with a CPU time limit so a bug that loops forever fails the
+# test instead of hanging the whole suite.
+limitCpu() (
+    ulimit -t 5
+    "$@"
+)
+
+# The DEBUG list is matched against the names of the calling functions.
+debugTarget() {
+    limitCpu log::debug "target message"
+}
+
+debugOuter() {
+    debugTarget
+}
+
+unittest::case::disabled-when-unset() {
+    local output
+
+    output=$(log::debug hello 2>&1) || return 1
+    [[ -z "$output" ]]
+}
+
+unittest::case::disabled-when-empty() {
+    local output
+
+    DEBUG=""
+    output=$(log::debug hello 2>&1) || return 1
+    [[ -z "$output" ]]
+}
+
+unittest::case::enabled-by-true() {
+    local output
+
+    DEBUG=true
+    output=$(log::debug hello world 2>&1) || return 1
+    [[ "$output" == "DEBUG: hello world" ]]
+}
+
+unittest::case::enabled-by-star() {
+    local output
+
+    DEBUG="*"
+    output=$(log::debug hello world 2>&1) || return 1
+    [[ "$output" == "DEBUG: hello world" ]]
+}
+
+unittest::case::enabled-by-all() {
+    local output
+
+    DEBUG=all
+    output=$(log::debug hello world 2>&1) || return 1
+    [[ "$output" == "DEBUG: hello world" ]]
+}
+
+unittest::case::writes-to-stderr-only() {
+    local stderr stdout
+
+    DEBUG=true
+    stdout=$(log::debug hello 2> /dev/null) || return 1
+    stderr=$(log::debug hello 2>&1 > /dev/null) || return 1
+    [[ -z "$stdout" ]] || return 1
+    [[ "$stderr" == "DEBUG: hello" ]]
+}
+
+unittest::case::prefixes-every-line() {
+    local output
+
+    DEBUG=true
+    output=$(log::debug $'one\ntwo' 2>&1) || return 1
+    [[ "$output" == $'DEBUG: one\nDEBUG: two' ]]
+}
+
+unittest::case::special-characters() {
+    local output
+
+    DEBUG=true
+    output=$(log::debug -n '%s' '\n' '*' 2>&1) || return 1
+    [[ "$output" == 'DEBUG: -n %s \n *' ]]
+}
+
+unittest::case::color() {
+    local output
+
+    DEBUG=true
+    LOG_COLOR=1
+    output=$(log::debug hello 2>&1) || return 1
+    [[ "$output" == $'\E[90;1mDEBUG: hello\E[0m' ]]
+}
+
+unittest::case::function-name() {
+    local output
+
+    DEBUG=debugTarget
+    output=$(debugTarget 2>&1) || return 1
+    [[ "$output" == "DEBUG: target message" ]]
+}
+
+unittest::case::function-name-of-caller() {
+    local output
+
+    DEBUG=debugOuter
+    output=$(debugOuter 2>&1) || return 1
+    [[ "$output" == "DEBUG: target message" ]]
+}
+
+unittest::case::function-name-not-called() {
+    local output
+
+    DEBUG=somethingElse
+    output=$(debugTarget 2>&1) || return 1
+    [[ -z "$output" ]]
+}
+
+unittest::case::function-list-first-matches() {
+    local output
+
+    DEBUG="debugTarget other"
+    output=$(debugTarget 2>&1) || return 1
+    [[ "$output" == "DEBUG: target message" ]]
+}
+
+unittest::case::function-list-second-matches() {
+    local output
+
+    DEBUG="other debugTarget"
+    output=$(debugTarget 2>&1) || return 1
+    [[ "$output" == "DEBUG: target message" ]]
+}
+
+unittest::case::function-list-last-matches() {
+    local output
+
+    DEBUG="one two three debugTarget"
+    output=$(debugTarget 2>&1) || return 1
+    [[ "$output" == "DEBUG: target message" ]]
+}
+
+unittest::case::function-list-no-match() {
+    local output
+
+    DEBUG="one two three"
+    output=$(debugTarget 2>&1) || return 1
+    [[ -z "$output" ]]
+}
+
+unittest::case::function-list-extra-spaces() {
+    local output
+
+    DEBUG="  other   debugTarget  "
+    output=$(debugTarget 2>&1) || return 1
+    [[ "$output" == "DEBUG: target message" ]]
+}
+
+unittest::case::function-name-is-not-a-pattern() {
+    local output
+
+    DEBUG="debug*"
+    output=$(debugTarget 2>&1) || return 1
+    [[ -z "$output" ]]
+}
+
+unittest::case::writes-to-log-file() {
+    local contents
+
+    DEBUG=true
+    LOGFILE=$tempFile
+    log::debug hello 2> /dev/null || return 1
+    contents=$(cat "$tempFile") || return 1
+    [[ "$contents" == *" DEBUG: hello" ]]
+}
+
+unittest::case::disabled-skips-log-file() {
+    LOGFILE=$tempFile
+    log::debug hello || return 1
+    [[ ! -s "$tempFile" ]]
+}
+
+unittest::case::not-matched-skips-log-file() {
+    DEBUG=somethingElse
+    LOGFILE=$tempFile
+    debugTarget || return 1
+    [[ ! -s "$tempFile" ]]
+}

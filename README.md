@@ -1,7 +1,7 @@
 BPM Library: Log
 ================
 
-Add logging capabilities to your programs. Send messages to `stdout`, `stderr`, a log file and `syslog`. Have debug messages display only for select components or hide them entirely with an environment variable.
+Add logging capabilities to your programs. Send messages to `stdout`, `stderr`, a log file and `syslog`. Have debug messages display only for select components or hide them entirely with an environment variable. Uses [bpm](https://github.com/bpm-rocks/bpm) for packaging.
 
 
 Installation
@@ -20,7 +20,9 @@ Run `bpm install` to add the library. Finally, use it in your scripts.
 
     log::debug "This is a debug message and will not normally be shown."
     log::debug "Set the DEBUG environment variable to see it."
+    log::info "Informational messages go to stdout."
     log::warn "Some recoverable problem happened."
+    log::error "Errors and warnings go to stderr."
 
 
 API
@@ -89,7 +91,7 @@ Writes an informational message to the logging system.  Informational messages a
 
 * $@          - The message to write.  Arguments are joined into one line.
 * $LOG_COLOR  - When set to a non-empty value, the output is colorized.
-* $_LOG_QUIET - When set to a non-empty value, the output is suppressed.
+* $LOG_QUIET  - When set to a non-empty value, the output is suppressed.
 
 Returns nothing.
 
@@ -103,9 +105,9 @@ Write a log message to a file or to a logging system.  Used by `log::debug`, `lo
 * $2       - The message to write.
 * $LOGFILE - Destination for log messages.
 
-Uses the environment variable `$LOGFILE` to determine where to log messages.  Will write a timestamped messsage to that file, creating the file if necessary.
+Uses the environment variable `$LOGFILE` to determine where to log messages.  Will write a timestamped message to that file, creating the file if necessary.
 
-If `$LOGFILE` starts with "syslog:", this will use the `logger` command to write a line to syslogd.  The facility defaults to user, but you can use any facility; for example you can use the mail facility by setting `LOGFILE="syslog:mail"`.  Additionally you can set a the tag by adding a second ":" followed by the desired tag; for example you can set the tag to myapp by setting `LOGFILE="syslog::myapp".
+If `$LOGFILE` starts with "syslog:", this will use the `logger` command to write a line to syslogd.  The facility defaults to user, but you can use any facility; for example you can use the mail facility by setting `LOGFILE="syslog:mail"`.  Additionally you can set the tag by adding a second ":" followed by the desired tag; for example you can set the tag to myapp by setting `LOGFILE="syslog::myapp"`.
 
 Otherwise, `$LOGFILE` should be set to a filename.  Messages are prefixed with a timestamp.
 

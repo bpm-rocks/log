@@ -10,6 +10,6 @@ Here's a quick list of tips for contributing to this project:
 
 Thanks for helping out!
 
-[EditorConfig]: http://editorconfig.org/
-[ShellCheck]: http://shellcheck.net/
+[EditorConfig]: https://editorconfig.org/
+[ShellCheck]: https://www.shellcheck.net/
 [Style Guide]: https://tests-always-included.github.io/style-guide/
