@@ -37,7 +37,7 @@ Requirements
 
 * Bash 3.2 or newer.
 * bpm 2.x (`bpm=>=2.0.0 <3.0.0` in `bpm.ini`). bpm 1.x installs log 1.x.
-* [array](https://github.com/bpm-rocks/array) `^2.0.0` and [string](https://github.com/bpm-rocks/string) `^2.0.0`, which need [is](https://github.com/bpm-rocks/is), [assign](https://github.com/bpm-rocks/assign) and [strict](https://github.com/bpm-rocks/strict).
+* [array](https://github.com/bpm-rocks/array) `^2.0.0` and [string](https://github.com/bpm-rocks/string) `^2.0.0 || ^3.0.0` (log only uses `string::prefixLines`, which is the same in both), which need [is](https://github.com/bpm-rocks/is), [assign](https://github.com/bpm-rocks/assign) and [strict](https://github.com/bpm-rocks/strict).
 * With `LOGFILE` set, `date` is run for the timestamp, or `logger` for syslog.
 
 
