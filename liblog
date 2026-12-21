@@ -1,14 +1,12 @@
 #!/usr/bin/env bash
+# Logging functions. This file only defines functions; it needs the array and
+# string libraries, which are listed in bpm.ini. `bpm::include log` and
+# `bpm bundle` load them (and is, assign and strict) first.
 
-# bpm is found on PATH at runtime, so ShellCheck can not follow it.
-# shellcheck disable=SC1091
 # The logging functions run in subshells on purpose and "output" is local to
 # each of them, so ShellCheck's warnings about subshell changes being lost are
 # false positives.
 # shellcheck disable=SC2030,SC2031
-. bpm
-bpm::include array
-bpm::include string
 
 # This logging function helps diagnose errors or provide additional details
 # about what's happening in your scripts.  Use this to log every action that is

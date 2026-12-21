@@ -13,6 +13,8 @@ unittest::setup() {
     tempDir=$(mktemp -d) || return 1
     tempFile="$tempDir/log file"
     loggerArgs="$tempDir/logger-args"
+    bpm::include array || return 1
+    bpm::include string || return 1
     . ../liblog
 }
 

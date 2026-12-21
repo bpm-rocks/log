@@ -11,6 +11,8 @@ unittest::run
 unittest::setup() {
     unset DEBUG LOG_COLOR LOG_QUIET LOGFILE
     tempFile=$(mktemp) || return 1
+    bpm::include array || return 1
+    bpm::include string || return 1
     . ../liblog
 }
 
